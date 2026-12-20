@@ -36,7 +36,7 @@ def sharp_mask(k, radius):
     return abs(k) >= (1 - 1e-10) / radius
 
 
-def _aligned(road, profile, boundaries):
+def aligned_intervals(road, profile, boundaries):
     d = np.union1d(road.distance_m, boundaries)
     if profile is not None:
         road.check_length(profile)
@@ -92,7 +92,7 @@ def geometry_segment_features(
 ) -> list[dict[str, float | int]]:
     """Conditional maxima are NaN if the conditioning region is absent."""
     bounds = segment_boundaries(road.distance_m[-1], segment_length_m)
-    d, k, grades = _aligned(road, profile, bounds)
+    d, k, grades = aligned_intervals(road, profile, bounds)
     indices = np.searchsorted(d, bounds)
     return [
         dict(
@@ -129,7 +129,7 @@ def geometry_route_features(
     limits = np.array([min_turn_length_m, min_turn_angle_deg, min_curvature_per_m])
     if not np.isfinite(limits).all() or np.any(limits < 0):
         raise ValueError("Turn thresholds must be finite and nonnegative")
-    d, k, grades = _aligned(road, profile, [])
+    d, k, grades = aligned_intervals(road, profile, [])
     stats = _statistics(d, k, grades, sharp_radius_m, steep_threshold_pct)
     separation = np.hypot(road.x_m[-1] - road.x_m[0], road.y_m[-1] - road.y_m[0])
     stats.update(
