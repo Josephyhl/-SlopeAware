@@ -221,3 +221,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local settings and credentials
+.idea/
+.vscode/
+*.iml
+.DS_Store
+._*
+.env.*
+!.env.example
+*.pem
+*.key
+api_key*
+secrets.*
+credentials.json
+
+# Research data and generated files
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/outputs/
+/results/
+/figures/
