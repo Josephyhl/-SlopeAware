@@ -9,16 +9,30 @@ def interval_grades(profile: RoadProfile) -> NDArray[np.float64]:
     return 100 * np.diff(profile.elevation_m) / np.diff(profile.distance_m)
 
 
-def _statistics(distance, elevation, grades, threshold):
+def steep_mask(grades, threshold):
     if not np.isfinite(threshold) or threshold < 0:
         raise ValueError("Steep threshold must be finite and nonnegative")
+    # Subtracting similar elevations can leave a threshold grade just below equality.
+    return (abs(grades) >= threshold) | np.isclose(abs(grades), threshold, rtol=1e-12, atol=0)
+
+
+def run_bounds(mask):
+    edges = np.flatnonzero(np.diff(np.r_[False, mask, False]))
+    return edges[::2], edges[1::2]
+
+
+def longest_run(distance, mask):
+    starts, ends = run_bounds(mask)
+    return (distance[ends] - distance[starts]).max(initial=0)
+
+
+def _statistics(distance, elevation, grades, threshold):
     lengths = np.diff(distance)
     rise = np.diff(elevation)
     mean = 100 * (elevation[-1] - elevation[0]) / (distance[-1] - distance[0])
-    # Subtracting similar elevations can leave a threshold grade just below equality.
-    steep = (abs(grades) >= threshold) | np.isclose(abs(grades), threshold, rtol=1e-12, atol=0)
-    transitions = np.flatnonzero(np.diff(np.r_[False, steep, False]))
-    runs = distance[transitions[1::2]] - distance[transitions[::2]]
+    steep = steep_mask(grades, threshold)
+    uphill = steep & (grades > 0)
+    downhill = steep & (grades < 0)
     return {
         "start_elevation_m": elevation[0],
         "end_elevation_m": elevation[-1],
@@ -30,19 +44,27 @@ def _statistics(distance, elevation, grades, threshold):
         "elevation_gain_m": rise.clip(min=0).sum(),
         "elevation_loss_m": (-rise).clip(min=0).sum(),
         "steep_distance_m": lengths[steep].sum(),
-        "max_continuous_steep_distance_m": runs.max(initial=0),
+        "max_continuous_steep_distance_m": longest_run(distance, steep),
+        "steep_uphill_distance_m": lengths[uphill].sum(),
+        "steep_downhill_distance_m": lengths[downhill].sum(),
+        "max_continuous_steep_uphill_m": longest_run(distance, uphill),
+        "max_continuous_steep_downhill_m": longest_run(distance, downhill),
     }
+
+
+def segment_boundaries(total, segment_length_m):
+    if not np.isfinite(segment_length_m) or segment_length_m <= 0:
+        raise ValueError("Segment length must be finite and positive")
+    starts = np.arange(0, total, segment_length_m)
+    return np.append(starts[starts < total], total)
 
 
 def segment_features(
     profile: RoadProfile, segment_length_m: float = 50, steep_threshold_pct: float = 8
 ) -> list[dict[str, float | int]]:
     """Split at exact boundaries, retaining each original interval's grade."""
-    if not np.isfinite(segment_length_m) or segment_length_m <= 0:
-        raise ValueError("Segment length must be finite and positive")
     x = profile.distance_m
-    starts = np.arange(0, x[-1], segment_length_m)
-    boundaries = np.append(starts[starts < x[-1]], x[-1])
+    boundaries = segment_boundaries(x[-1], segment_length_m)
     distance = np.union1d(x, boundaries)
     elevation = np.interp(distance, x, profile.elevation_m)
     grades = interval_grades(profile)[np.searchsorted(x, distance[:-1], side="right") - 1]
