@@ -1,5 +1,6 @@
 import numpy as np
 
+from slopeaware.simulation.roads import generate_road
 from slopeaware.terrain.geometry import RoadGeometry
 
 ARCS = {
@@ -94,3 +95,30 @@ def generate_geometry(
     offset = chord * np.exp(1j * (heading + delta / 2))
     xy = np.r_[0, np.cumsum(offset)]
     return RoadGeometry(d, xy.real, xy.imag)
+
+
+def geometry_experiments():
+    settings = dict(road_length_m=200, sampling_interval_m=1)
+    straight = generate_geometry("straight", **settings)
+    curve = generate_geometry(
+        "sharp_curve",
+        turn_radius_m=30,
+        turn_angle_deg=90,
+        extra_samples_m=(20, 50, 85, 115),
+        **settings,
+    )
+    settings["sampling_interval_m"] = 200
+    uphill = generate_road("constant_uphill", grade_pct=10, **settings)
+
+    def climb(start):
+        return generate_road(
+            "custom", segments=[(start, 0), (30, 15), (170 - start, 0)], **settings
+        )
+
+    return {
+        "A": (straight, uphill),
+        "B": (curve, uphill),
+        "C": (curve, generate_road("flat", **settings)),
+        "D": (curve, climb(85)),
+        "E": (curve, climb(20)),
+    }

@@ -7,6 +7,7 @@ from matplotlib.colors import Normalize
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 
 from slopeaware.simulation.geometry import GEOMETRY_TYPES, generate_geometry
+from slopeaware.simulation.geometry import geometry_experiments as experiments
 from slopeaware.simulation.roads import generate_road
 from slopeaware.terrain.curvature import (
     geometry_route_features,
@@ -26,33 +27,6 @@ OUT = ROOT / "outputs"
 BLUE = "#195a82"
 ORANGE = "#c44a17"
 PURPLE = "#774993"
-
-
-def experiments():
-    settings = dict(road_length_m=200, sampling_interval_m=1)
-    straight = generate_geometry("straight", **settings)
-    curve = generate_geometry(
-        "sharp_curve",
-        turn_radius_m=30,
-        turn_angle_deg=90,
-        extra_samples_m=(20, 50, 85, 115),
-        **settings,
-    )
-    settings["sampling_interval_m"] = 200
-    uphill = generate_road("constant_uphill", grade_pct=10, **settings)
-
-    def climb(start):
-        return generate_road(
-            "custom", segments=[(start, 0), (30, 15), (170 - start, 0)], **settings
-        )
-
-    return {
-        "A": (straight, uphill),
-        "B": (curve, uphill),
-        "C": (curve, generate_road("flat", **settings)),
-        "D": (curve, climb(85)),
-        "E": (curve, climb(20)),
-    }
 
 
 def export(roads):
