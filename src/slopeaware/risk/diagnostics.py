@@ -1,5 +1,7 @@
 """Closed deployment allowlist. Unregistered names never become default features."""
 
+from slopeaware.dataset.schema import DERIVED, INDICATORS
+
 FEATURE_ROLES = {
     "deployment": (
         "vehicle_type",
@@ -22,12 +24,10 @@ FEATURE_ROLES = {
     "derived": (
         "grade_pct",
         "max_grade_pct",
-        "avg_grade_pct",
         "curvature_per_m",
-        "steep_curve_distance_m",
+        *DERIVED,
+        *INDICATORS,
         "historical_snowfall_mm",
-        "estimated_snow_depth_cm",
-        "estimated_ice_thickness_mm",
     ),
     "latent": (
         "mu_traction",

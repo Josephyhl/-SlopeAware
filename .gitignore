@@ -244,3 +244,7 @@ credentials.json
 /outputs/
 /results/
 /figures/
+
+/data/datasets/
+/data/experiments/
+/artifacts/models/

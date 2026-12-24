@@ -1,0 +1,29 @@
+{
+  "dataset": "data/datasets/medium_v2",
+  "artifacts": "artifacts/models/medium_v2",
+  "results": "data/experiments/ml_baseline_v1",
+  "seed": 42,
+  "workers": 4,
+  "bootstrap": 2000,
+  "permutations": 5,
+  "repetitions": 30,
+  "models": {
+    "dummy_regressor": {"strategy":"mean"},
+    "linear_regression": {},
+    "ridge_regression": {"alpha":1.0},
+    "random_forest": {
+      "n_estimators":300, "max_depth":null, "min_samples_split":5,
+      "min_samples_leaf":2, "max_features":0.8
+    },
+    "xgboost": {
+      "objective":"reg:squarederror", "n_estimators":500, "learning_rate":0.05,
+      "max_depth":6, "min_child_weight":3, "subsample":0.8, "colsample_bytree":0.8,
+      "reg_alpha":0.1, "reg_lambda":1.0, "tree_method":"hist", "device":"cpu"
+    },
+    "mlp": {
+      "hidden_layer_sizes":[128,64,32], "activation":"relu", "solver":"adam",
+      "alpha":0.0001, "learning_rate_init":0.001, "batch_size":128,
+      "max_iter":300, "early_stopping":false, "tol":0.0001
+    }
+  }
+}

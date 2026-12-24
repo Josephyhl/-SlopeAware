@@ -115,6 +115,10 @@ def estimate_friction(
         reasons.append("mixed surface, unknown contact distribution")
     else:
         conditions = [condition]
+    return _lookup(tire, material, state, mode, registry, speed_mps, conditions, reasons)
+
+
+def _lookup(tire, material, state, mode, registry, speed_mps, conditions, reasons):
     status = "synthetic" if mode == "synthetic" else "calibrated"
     candidates = [
         p

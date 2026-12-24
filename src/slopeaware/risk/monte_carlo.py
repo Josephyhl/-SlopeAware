@@ -1,12 +1,13 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import islice
 from time import perf_counter
 
 import numpy as np
 import pandas as pd
 
+from slopeaware.friction import mixed_surface
 from slopeaware.friction.model import simulate_friction
-from slopeaware.friction.parameters import DIRECTIONS
+from slopeaware.friction.parameters import DIRECTIONS, REGISTRY
 from slopeaware.friction.uncertainty import sample_bands
 from slopeaware.vehicle.configuration import Assumptions
 from slopeaware.vehicle.dynamics import operating_balance
@@ -68,7 +69,8 @@ def summarize(edges, locations, batches, frequency=0.5):
     return Result(route | critical, segments, stops, summary, trials)
 
 
-def _tire_draws(intervals, config):
+def _tire_draws(intervals, config, groups=None):
+    contact_rng = np.random.default_rng([config.random_seed, 701])
     bands = [[getattr(section.estimate, k) for k in DIRECTIONS] for section in intervals]
     streams = [
         np.random.default_rng([config.random_seed, i] if i else config.random_seed)
@@ -76,7 +78,16 @@ def _tire_draws(intervals, config):
     ]
     for offset in range(0, config.n_samples, config.batch_size):
         n = min(config.batch_size, config.n_samples - offset)
-        if config.uncertainty in ("none", "snow"):
+        if groups:
+            yield mixed_surface.draw_contacts(
+                intervals,
+                groups,
+                n,
+                streams[0],
+                contact_rng,
+                config.uncertainty in ("combined", "tire"),
+            )
+        elif config.uncertainty in ("none", "snow"):
             centers = np.array([[b.central for b in group] for group in bands], float)
             yield np.broadcast_to(centers, (n, *centers.shape))
         elif config.independent_control:
@@ -118,6 +129,10 @@ def simulate(
     snow_model=SnowModel(),
     mode="evidence_only",
     config=None,
+    mixed_surface_policy="strict",
+    weighting="equal",
+    weights=None,
+    registry=REGISTRY,
 ):
     """Evaluate a synchronized Phase 6A route under steady forward travel."""
     start = perf_counter()
@@ -125,6 +140,22 @@ def simulate(
         config = Settings(uncertainty="none" if mode == "evidence_only" else "combined")
     if mode == "evidence_only" and config.uncertainty != "none":
         raise ValueError("Explicitly disable synthetic sampling in evidence-only mode")
+    mixed_surface.validate_policy(mixed_surface_policy, weighting, weights)
+    if mode != "synthetic" and mixed_surface_policy != "strict":
+        raise ValueError("Mixed scenarios require synthetic mode")
+    groups = []
+    if mode == "synthetic":
+        groups = [
+            mixed_surface.candidates(s, speed_mps, weighting, weights, registry) for s in intervals
+        ]
+    mixture = mixed_surface_policy == "synthetic_mixture" and any(groups)
+    if mixture and config.independent_control:
+        raise ValueError("Contact mixtures require shared route draws")
+    if mixed_surface_policy == "scenario_bounds":
+        intervals = [
+            replace(s, estimate=mixed_surface.envelope(g)) if g else s
+            for s, g in zip(intervals, groups, strict=True)
+        ]
     rows, _, _, stops = route_dynamics(
         vehicle,
         intervals,
@@ -158,7 +189,7 @@ def simulate(
     )
 
     def batches():
-        for mu in _tire_draws(intervals, config):
+        for mu in _tire_draws(intervals, config, groups if mixture else None):
             draws = list(islice(scenarios, len(mu)))
             eta = np.array([p.traction_utilization for _, p, _ in draws], float)[:, None]
             crr = np.array([p.crr for _, p, _ in draws], float)[:, None]
@@ -221,6 +252,10 @@ def simulate(
             result.segments[f"interval_{k}_{field}_sample_count"] / config.n_samples for k in ROAD
         )
     result.stops["hill_start_grade_pct"] = stop_grade
+    if groups:
+        result.route.update(
+            mixed_surface.diagnostics(groups, intervals, mixed_surface_policy, weighting)
+        )
     result.route["runtime_s"] = perf_counter() - start
     return result
 
@@ -239,6 +274,7 @@ def historical_targets(
     mode="evidence_only",
     events=None,
     materials=None,
+    registry=REGISTRY,
     **options,
 ):
     intervals = simulate_friction(
@@ -251,6 +287,7 @@ def historical_targets(
         mode=mode,
         events=events,
         materials=materials,
+        registry=registry,
         speed_mps=speed_mps,
     )
     return simulate(
@@ -262,5 +299,6 @@ def historical_targets(
         analysis_time,
         speed_mps,
         mode=mode,
+        registry=registry,
         **options,
     )

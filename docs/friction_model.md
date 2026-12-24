@@ -115,3 +115,56 @@ absolute curvature above 1e−12 per meter. Default steep and sharp thresholds a
 the next 10 m of grade clipped at route end. Generic stop minima and uncertainty
 widths refer to traction. Braking and lateral widths have explicit names.
 The demo uses 73 m segments to test partial intersections. The API defaults to 50 m.
+
+## Phase 7A.1 dominant contact experiments
+
+The default `mixed_surface_policy="strict"` preserves Phase 6A. In
+`model.estimate_friction`, a mixed state uses the envelope across all supported
+stores. A missing directional record prevents an envelope in that direction.
+In either case the center is absent. `uncertainty.sample_bands` skips absent
+centers, so `risk.monte_carlo._tire_draws` propagates missing friction through
+the constraints. Phase 6C excludes incomplete trials from the primary denominator.
+A completely empty denominator leaves the route frequency undefined.
+
+For synthetic calls to `simulate` or `historical_targets`, two opt-in policies
+use [mixed_surface.py](../src/slopeaware/friction/mixed_surface.py). Both expand
+classified mixed and slush sections. Strict retains the direct slush record.
+Unknown states and single contacts retain their prior treatment. Evidence-only
+calls reject both alternatives. For a custom friction registry, supply the same
+registry to profile construction and simulation or use historical_targets.
+
+- `scenario_bounds` takes the smallest lower and largest upper bound by direction
+  when all candidates support it. Use `envelope(candidates(section, speed_mps))`
+  to inspect a section. A bound never supplies a central estimate.
+- `synthetic_mixture` selects one contact per section per trial. Active stores
+  follow the existing classification threshold, in the fixed order ice, fresh
+  snow, packed snow, liquid water (wet). Exact directional lookups retain the
+  same tire, material, device, speed and surface temperature. The continuous
+  state still drives snow resistance and clearance. No compartment is removed.
+
+The equal setting scores every contact one. Ice-dominant scores ice four and
+others one. Snow-dominant scores each active snow compartment four and others
+one. Custom scores require a positive finite entry for each active condition.
+For example use `weighting="custom", weights={"ice": 4, "fresh_snow": 1}` for a
+two-store experiment. Normalize across all active contacts before sampling.
+Missing rows retain their mass and their missing coefficients. The scores are
+research assumptions. Water equivalents supply neither area weights nor empirical
+probabilities. No coefficient averaging or new calibrated coefficients are used.
+
+One uniform rank from NumPy default_rng([simulation_seed, 701]) per trial selects
+the contact by cumulative weight. All sections share that rank. Matching lists
+therefore select the same contact across section and elevation boundaries.
+Different lists share an ordering assumption, which can overstate spatial dependence.
+The selected contact supplies all three directions. A separate shared Phase 6A
+percentile varies the bands when tire uncertainty is enabled. Other uncertainty
+groups use the selected central values. The contact draw still occurs whenever
+the mixture is explicitly selected. Independent interval controls are incompatible
+with mixed contact draws. Existing joint vehicle and resistance draws are unchanged.
+
+The analytical controls use 10,000 draws with contact seed 2027 and degenerate
+bands at 0.10 and 0.30. The mean and population SD tolerances are 0.005 and
+the probability tolerance is 0.025. At demand 0.15 the low contact exceeds
+capacity, while substituting the equal-weight mean loses all such exceedances.
+The matched sensitivity experiment compares only boundary cases with ice and fresh
+snow present. Its changes in conditional means show sensitivity to assumptions.
+They cannot validate any of the weighting choices.

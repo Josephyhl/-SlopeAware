@@ -1,0 +1,217 @@
+{
+  "name": "medium_v2",
+  "output_dir": "data/datasets/medium_v2",
+  "configurations": 10000,
+  "roads": 2000,
+  "per_road": 5,
+  "samples": 2000,
+  "seed": 2028,
+  "fractions": [
+    0.7,
+    0.15,
+    0.15
+  ],
+  "workers": 4,
+  "batch_size": 50,
+  "mc_batch_size": 128,
+  "checkpoint_frequency": 1,
+  "history_hours": 48,
+  "minimum_evaluable": 1800,
+  "minimum_coverage": 0.9,
+  "length_m": [
+    200,
+    2000
+  ],
+  "spacing_m": 5,
+  "grade_magnitude_pct": [
+    1,
+    20
+  ],
+  "radius_m": [
+    15,
+    500
+  ],
+  "stop_count": [
+    0,
+    4
+  ],
+  "resistance": "synthetic_depth",
+  "uncertainty": "combined",
+  "presets": {
+    "sedan": [
+      1500,
+      140
+    ],
+    "hatchback": [
+      1300,
+      135
+    ],
+    "crossover": [
+      1750,
+      180
+    ],
+    "suv": [
+      2100,
+      220
+    ],
+    "pickup": [
+      2300,
+      230
+    ],
+    "van": [
+      2000,
+      170
+    ]
+  },
+  "weights": {
+    "elevation": {
+      "flat": 2,
+      "constant_uphill": 2,
+      "constant_downhill": 1,
+      "rolling_hills": 2,
+      "short_steep_climb": 1,
+      "sustained_steep_climb": 1,
+      "mixed_mountain_road": 1
+    },
+    "geometry": {
+      "straight": 3,
+      "gentle_curve": 2,
+      "sharp_curve": 2,
+      "s_curve": 1,
+      "hairpin_turn": 1,
+      "winding_road": 1,
+      "mixed_mountain_road": 1
+    },
+    "weather": {
+      "clear_cold": 2,
+      "clear_warm": 1,
+      "light_snowfall": 4,
+      "heavy_snowfall": 3,
+      "prolonged_snowfall": 2,
+      "intermittent_snowfall": 1,
+      "rainfall": 1,
+      "freezing_rain": 1,
+      "rain_then_freeze": 1,
+      "snow_then_warming": 1,
+      "daytime_thaw_nighttime_freeze": 1,
+      "repeated_freeze_thaw": 1,
+      "rapid_temperature_drop": 1,
+      "mixed_precipitation": 1,
+      "windy_snowstorm": 1,
+      "partially_unknown_weather": 1
+    },
+    "material": {
+      "asphalt": 65,
+      "concrete": 1,
+      "paving_stones": 1,
+      "gravel": 4,
+      "compacted": 1,
+      "fine_gravel": 1,
+      "dirt": 2,
+      "ground": 1,
+      "sand": 1,
+      "unknown": 1,
+      "asphalt_gravel": 10,
+      "asphalt_dirt": 9
+    },
+    "maintenance": {
+      "before": 1,
+      "during": 1,
+      "after": 1,
+      "multiple": 1,
+      "none": 3,
+      "unknown": 1
+    },
+    "vehicle": {
+      "sedan": 1,
+      "hatchback": 1,
+      "crossover": 1,
+      "suv": 1,
+      "pickup": 1,
+      "van": 1
+    },
+    "drive": {
+      "fwd": 1,
+      "rwd": 1,
+      "awd": 1,
+      "four_wd": 1
+    },
+    "tire": {
+      "summer": 1,
+      "all_season": 1,
+      "all_weather": 1,
+      "winter": 1,
+      "studded_winter": 1
+    },
+    "device": {
+      "none": 18,
+      "snow_chains": 1,
+      "snow_socks": 1
+    },
+    "transmission": {
+      "manual": 1,
+      "automatic": 1
+    },
+    "speed": {
+      "5": 1,
+      "10": 1,
+      "15": 1,
+      "20": 1,
+      "25": 1,
+      "30": 1,
+      "35": 1,
+      "40": 1
+    },
+    "design": {
+      "diverse": 70,
+      "challenge": 20,
+      "stress": 10
+    }
+  },
+  "contact": {
+    "mixed_surface_policy": "synthetic_mixture",
+    "weighting": "equal"
+  },
+  "reference": "data/datasets/pilot_v1",
+  "training_design": {
+    "diverse": 45,
+    "boundary": 35,
+    "challenge": 15,
+    "stress": 5
+  },
+  "boundary": {
+    "grade_magnitude_pct": [
+      5,
+      15
+    ],
+    "radius_m": [
+      20,
+      80
+    ],
+    "speed_kmh": [
+      15,
+      35
+    ],
+    "temperature_c": [
+      -8,
+      2
+    ],
+    "snowfall_cm": [
+      3,
+      20
+    ],
+    "plow_age_h": [
+      1,
+      12
+    ],
+    "stop_count": [
+      1,
+      4
+    ],
+    "material": {
+      "asphalt": 8,
+      "asphalt_gravel": 1,
+      "asphalt_dirt": 1
+    }
+  }
+}
