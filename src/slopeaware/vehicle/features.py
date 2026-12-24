@@ -18,6 +18,7 @@ from .dynamics import dynamics, hill_start
 from .parameters import synthetic_assumptions
 
 EXTREMA = {
+    "max_snow_resistance_n": "snow_resistance_n",
     "min_traction_margin_n": "net_traction_margin_n",
     "min_normalized_traction_margin": "normalized_traction_margin",
     "max_required_traction_mu": "required_traction_mu",
@@ -92,11 +93,18 @@ def route_dynamics(
     parameters: Assumptions | None = None,
     segment_length_m: float = 50,
     forward_window_m: float = 10,
+    snow_model=None,
     requested_acceleration_mps2: float = 0.0,
 ):
     """Evaluate a synchronized Phase 6A profile, retaining exact spatial intersections."""
     end = surface.road_length_m
     cutoff = utc(analysis_time)
+    if (
+        mode == "evidence_only"
+        and snow_model
+        and snow_model.mode not in ("disabled", "evidence_only")
+    ):
+        raise ValueError("Uncalibrated snow model")
     if mode not in ("synthetic", "evidence_only"):
         raise ValueError("Invalid mode")
     if (
@@ -137,6 +145,8 @@ def route_dynamics(
         details = interval.as_record()
         if parameters is not None:
             params = parameters
+        elif snow_model and snow_model.mode == "evidence_only":
+            params = Assumptions(None, None, None, "unsupported", rolling_basis="background")
         elif mode == "synthetic":
             params = synthetic_assumptions(vehicle, interval.surface_material, details["condition"])
         else:
@@ -168,7 +178,8 @@ def route_dynamics(
             curve,
             speed_mps,
             requested_acceleration_mps2=requested_acceleration_mps2,
-            snow_depth_cm=interval.state.total_snow_depth_cm,
+            state=interval.state,
+            snow_model=snow_model,
         )
         rows.append(
             record
@@ -193,7 +204,16 @@ def route_dynamics(
         stops.append(
             record
             | dict(distance_m=x, forward_window_m=forward_window_m)
-            | hill_start(vehicle, friction[index].estimate, params, profile, x, forward_window_m)
+            | hill_start(
+                vehicle,
+                friction[index].estimate,
+                params,
+                profile,
+                x,
+                forward_window_m,
+                snow_model=snow_model,
+                state=friction[index].state,
+            )
         )
     segments = []
     idx = d.searchsorted(bounds)

@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from math import inf, isnan, nan, sqrt
 
 from slopeaware.friction.model import FrictionEstimate
@@ -8,6 +9,7 @@ from .configuration import Assumptions, VehicleConfiguration, number
 from .cornering import combined_utilization, lateral_acceleration, remaining_capacity, utilization
 from .forces import G, calculate_normal_force
 from .resistance import clearance, rolling_resistance
+from .snow_resistance import SnowModel, estimate_snow
 from .traction import maximum_grade_pct
 
 
@@ -30,6 +32,8 @@ def dynamics(
     requested_acceleration_mps2: float = 0.0,
     snow_depth_cm: float | None = None,
     impending_forward: bool = False,
+    snow_model: SnowModel | None = None,
+    state=None,
 ) -> dict:
     """Local instantaneous model. Normalize forces by N before converting to newtons."""
     mass = _known(vehicle.vehicle_mass_kg)
@@ -41,7 +45,50 @@ def dynamics(
     moving = v > 0 or impending_forward
     roll = rolling_resistance(1.0, parameters.crr, v, impending_forward=impending_forward)
     extra = _known(parameters.snow_resistance_n) if moving else 0.0
-    resistance = grade + roll + (extra / normal if extra else 0.0)
+    additional = extra / normal if extra else 0.0
+    climb_crr = parameters.crr
+    climb_force = parameters.snow_resistance_n
+    snow_fields = {}
+    if state is not None:
+        snow_depth_cm = state.total_snow_depth_cm
+    if snow_model is not None:
+        snow_model.validate_strategy(parameters)
+        estimate = estimate_snow(
+            state,
+            None if isnan(normal) else normal,
+            vehicle.ground_clearance_mm,
+            snow_model,
+            constant_n=parameters.snow_resistance_n,
+            impending_forward=impending_forward,
+        )
+        extra = estimate.total_additional_snow_resistance_n if moving else 0.0
+        additional = estimate.normalized_snow_resistance if moving else 0.0
+        if snow_model.mode == "constant":
+            climb_force = parameters.snow_resistance_n
+        else:
+            climb_force = 0.0
+            coeff = estimate.normalized_snow_resistance
+            if impending_forward and snow_model.start_factor != 1:
+                coeff = estimate_snow(
+                    state, None, vehicle.ground_clearance_mm, snow_model
+                ).normalized_snow_resistance
+            climb_crr = None if climb_crr is None or isnan(coeff) else climb_crr + coeff
+        snow_fields = asdict(estimate)
+        for key in ("parameter_source", "calibration_status", "uncertainty_reason"):
+            snow_fields["snow_" + key] = snow_fields.pop(key)
+        for key in ("ground_clearance_mm", "snow_clearance_ratio"):
+            del snow_fields[key]
+        if not moving:
+            for key in (
+                "snow_displacement_resistance_n",
+                "undercarriage_resistance_n",
+                "total_additional_snow_resistance_n",
+                "normalized_snow_resistance",
+                "lower_scenario_bound_n",
+                "upper_scenario_bound_n",
+            ):
+                snow_fields[key] = 0.0
+    resistance = grade + roll + additional
     eta = _known(parameters.traction_utilization)
     drive = _known(friction.mu_traction)
     available = drive * eta
@@ -78,8 +125,8 @@ def dynamics(
         theoretical_grade_pct=maximum_grade_pct(
             friction.mu_traction,
             parameters.traction_utilization,
-            parameters.crr,
-            snow_resistance_n=parameters.snow_resistance_n,
+            climb_crr,
+            snow_resistance_n=climb_force,
             mass_kg=vehicle.vehicle_mass_kg,
         ),
         maximum_braking_force_n=brake * normal,
@@ -101,11 +148,22 @@ def dynamics(
         remaining_longitudinal_capacity_n=remaining_capacity(x_limit, uy, fx) * normal,
         remaining_lateral_capacity_n=remaining_capacity(lateral, ux, fy) * normal,
         **braking_stop(v, None if isnan(decel) else decel),
+        **snow_fields,
         **clearance(snow_depth_cm, vehicle.ground_clearance_mm),
     )
 
 
-def hill_start(vehicle, friction, parameters, profile, distance_m, window_m=10.0):
+def hill_start(
+    vehicle,
+    friction,
+    parameters,
+    profile,
+    distance_m,
+    window_m=10.0,
+    *,
+    snow_model=None,
+    state=None,
+):
     grade = forward_grade(profile, distance_m, window_m)
     result = dict(
         hill_start_grade_pct=grade,
@@ -116,7 +174,19 @@ def hill_start(vehicle, friction, parameters, profile, distance_m, window_m=10.0
         hill_start_required_mu=nan,
     )
     if not isnan(grade):
-        local = dynamics(vehicle, friction, parameters, grade, 0, 0, impending_forward=True)
+        local = dynamics(
+            vehicle,
+            friction,
+            parameters,
+            grade,
+            0,
+            0,
+            impending_forward=True,
+            snow_model=snow_model,
+            state=state,
+        )
+        if snow_model is not None:
+            result["hill_start_snow_resistance_n"] = local["snow_resistance_n"]
         result.update(
             hill_start_required_force_n=local["required_traction_force_n"],
             hill_start_available_force_n=local["available_traction_force_n"],

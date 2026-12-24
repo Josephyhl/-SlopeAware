@@ -55,6 +55,7 @@ class Assumptions:
     crr: float | None
     snow_resistance_n: float | None = 0.0
     source: str = "synthetic control"
+    rolling_basis: Literal["background", "effective", "unspecified"] = "unspecified"
 
     def __post_init__(self):
         if (
@@ -65,5 +66,9 @@ class Assumptions:
         for x in (self.crr, self.snow_resistance_n):
             if x is not None:
                 number(x, minimum=0)
+        if self.rolling_basis not in ("effective", "background", "unspecified"):
+            raise ValueError("Invalid rolling basis")
+        if self.rolling_basis == "effective" and self.snow_resistance_n not in (None, 0):
+            raise ValueError("Effective rolling already includes snow")
         if not self.source.strip():
             raise ValueError("Provide scenario provenance")

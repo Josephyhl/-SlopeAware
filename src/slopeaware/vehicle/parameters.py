@@ -51,5 +51,6 @@ def synthetic_assumptions(
     return Assumptions(
         utilization.get(vehicle.drivetrain),
         rolling.get(material, {}).get(condition),
+        rolling_basis="effective",
         source="synthetic effective rolling / zero additional snow",
     )

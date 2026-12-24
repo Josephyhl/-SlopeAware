@@ -85,7 +85,9 @@ def winter_road():
     return road, profile, geometry, weather.timestamp[-1], states
 
 
-def winter_run(road_data, vehicle=BASE, speed_kmh=30, *, mode="synthetic", parameters=None):
+def winter_run(
+    road_data, vehicle=BASE, speed_kmh=30, *, mode="synthetic", parameters=None, snow_model=None
+):
     surface, profile, geometry, time, states = road_data
     speed = kmh_to_mps(speed_kmh)
     intervals = friction_profile(
@@ -101,4 +103,5 @@ def winter_run(road_data, vehicle=BASE, speed_kmh=30, *, mode="synthetic", param
         speed,
         mode=mode,
         parameters=parameters,
+        snow_model=snow_model,
     )
