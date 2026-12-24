@@ -1,6 +1,8 @@
 from dataclasses import asdict
 from math import inf, isnan, nan, sqrt
 
+import numpy as np
+
 from slopeaware.friction.model import FrictionEstimate
 from slopeaware.roads.features import forward_grade
 
@@ -18,7 +20,29 @@ def _known(x):
 
 
 def _balance(x):
+    if isinstance(x, np.ndarray):
+        return np.where(abs(x) < 1e-12, 0.0, x)
     return 0.0 if abs(x) < 1e-12 else x
+
+
+def operating_balance(
+    grade, roll, additional, eta, drive, brake, lateral, normal_per_kg, side, requested=0.0
+):
+    """Phase 6B force balance for a scalar or broadcast trial and interval arrays."""
+    resistance = grade + roll + additional
+    available = drive * eta
+    margin = _balance(available - resistance)
+    decel = normal_per_kg * _balance(brake + resistance)
+    fx = _balance(requested / normal_per_kg + resistance)
+    fy = side / normal_per_kg
+    x_limit = (
+        np.where(fx < 0, brake, available)
+        if isinstance(fx, np.ndarray)
+        else (brake if fx < 0 else available)
+    )
+    ux, uy = utilization(fx, x_limit), utilization(fy, lateral)
+    combined = combined_utilization(ux, uy)
+    return resistance, available, margin, decel, fx, fy, x_limit, ux, uy, combined
 
 
 def dynamics(
@@ -88,22 +112,17 @@ def dynamics(
                 "upper_scenario_bound_n",
             ):
                 snow_fields[key] = 0.0
-    resistance = grade + roll + additional
     eta = _known(parameters.traction_utilization)
     drive = _known(friction.mu_traction)
-    available = drive * eta
     brake = _known(friction.mu_braking)
     lateral = _known(friction.mu_lateral)
-    margin = _balance(available - resistance)
+    side = lateral_acceleration(v, curvature_per_m)
+    balance = operating_balance(
+        grade, roll, additional, eta, drive, brake, lateral, normal_per_kg, side, requested
+    )
+    resistance, available, margin, decel, fx, fy, x_limit, ux, uy, combined = balance
     required = max(resistance, 0.0)
     required_braking = max(-resistance, 0.0)
-    decel = normal_per_kg * _balance(brake + resistance)
-    side = lateral_acceleration(v, curvature_per_m)
-    fx = _balance(requested / normal_per_kg + resistance)
-    fy = side / normal_per_kg
-    x_limit = brake if fx < 0 else available
-    ux, uy = utilization(fx, x_limit), utilization(fy, lateral)
-    combined = combined_utilization(ux, uy)
     limit_speed = sqrt(lateral * normal_per_kg / abs(curvature_per_m)) if curvature_per_m else inf
     return dict(
         weight_n=mass * G,
@@ -141,6 +160,8 @@ def dynamics(
         lateral_utilization_ratio=uy,
         theoretical_lateral_speed_mps=limit_speed,
         longitudinal_force_required_n=fx * normal,
+        normalized_longitudinal_demand=fx,
+        operating_traction_margin=_balance(available - fx),
         longitudinal_utilization=ux,
         lateral_utilization=uy,
         combined_utilization=combined,

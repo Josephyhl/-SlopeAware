@@ -71,15 +71,51 @@ def sample_snow(
     model.validate_strategy(params)
     bands = [getattr(site.friction, d) for site in sites for d in DIRECTIONS]
     tire = sample_bands(bands, samples, seed)
-    rng = np.random.default_rng(np.random.SeedSequence(seed).spawn(1)[0])
-    scenarios = []
+    scenarios = list(parameter_draws(params, model, group, samples, seed))
+    results = []
+    for i, site in enumerate(sites):
+        outputs = {key: np.empty(samples) for key in (*METRICS, "snow_resistance_n")}
+        for j, (m, settings, depth) in enumerate(scenarios):
+            f = (
+                site.friction
+                if group == "snow"
+                else sampled_friction(site.friction, tire[j, i * 3 : i * 3 + 3])
+            )
+            state = scaled_state(site.state, depth)
+            r = dynamics(
+                vehicle,
+                f,
+                settings,
+                site.grade_pct,
+                site.curvature_per_m,
+                speed_mps,
+                state=state,
+                snow_model=m,
+            )
+            for key in outputs:
+                outputs[key][j] = r[key]
+        results.append(outputs)
+    return results
 
-    def scale(value, draw):
-        return None if value is None else value * draw
+
+def scale(value, draw):
+    return None if value is None else value * draw
+
+
+def scaled_state(state, depth):
+    return replace(
+        state,
+        fresh_snow_swe_mm=scale(state.fresh_snow_swe_mm, depth),
+        packed_snow_swe_mm=scale(state.packed_snow_swe_mm, depth),
+    )
+
+
+def parameter_draws(params, model, group, samples, seed):
+    rng = np.random.default_rng(np.random.SeedSequence(seed).spawn(1)[0])
 
     for kf, kp, p, h, ku, eta, crr in rng.uniform(-1, 1, (samples, 7)):
         m, settings, depth = model, params, 1.0
-        if group != "tire":
+        if group in ("snow", "combined"):
             depth = 1 + 0.2 * h
             m = replace(
                 model,
@@ -98,32 +134,4 @@ def sample_snow(
                 else base + eta * min(0.1, base, 1 - base),
                 crr=scale(params.crr, 1 + 0.2 * crr),
             )
-        scenarios.append((m, settings, depth))
-    results = []
-    for i, site in enumerate(sites):
-        outputs = {key: np.empty(samples) for key in (*METRICS, "snow_resistance_n")}
-        for j, (m, settings, depth) in enumerate(scenarios):
-            f = (
-                site.friction
-                if group == "snow"
-                else sampled_friction(site.friction, tire[j, i * 3 : i * 3 + 3])
-            )
-            state = replace(
-                site.state,
-                fresh_snow_swe_mm=scale(site.state.fresh_snow_swe_mm, depth),
-                packed_snow_swe_mm=scale(site.state.packed_snow_swe_mm, depth),
-            )
-            r = dynamics(
-                vehicle,
-                f,
-                settings,
-                site.grade_pct,
-                site.curvature_per_m,
-                speed_mps,
-                state=state,
-                snow_model=m,
-            )
-            for key in outputs:
-                outputs[key][j] = r[key]
-        results.append(outputs)
-    return results
+        yield m, settings, depth
