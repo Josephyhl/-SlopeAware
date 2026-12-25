@@ -26,7 +26,7 @@ FAMILIES = {
     "device": DEVICES[:-1],
     "transmission": ("manual", "automatic"),
     "speed": tuple(str(k) for k in range(5, 41, 5)),
-    "design": ("diverse", "challenge", "stress"),
+    "design": ("diverse", "challenge", "stress", "spatial"),
 }
 
 
@@ -42,7 +42,7 @@ def fingerprint(cfg):
     execution = {"workers", "batch_size", "checkpoint_frequency", "output_dir", "mc_batch_size"}
     return digest(
         [
-            FEATURE_VERSION,
+            cfg.get("feature_version", FEATURE_VERSION),
             target_version(cfg),
             {k: v for k, v in cfg.items() if k not in execution},
         ]
@@ -112,6 +112,25 @@ def validate_config(c):
             raise ValueError("Invalid preset")
     if "contact" in c:
         validate_policy(**c["contact"])
+    if c.get("feature_version", FEATURE_VERSION) not in (FEATURE_VERSION, "7C"):
+        raise ValueError("Unknown feature version")
+    uses = {*c["weights"]["design"], *c.get("training_design", ())}
+    if ("spatial" in uses) != ("spatial" in c):
+        raise ValueError("Spatial design requires spatial settings")
+    if "spatial" in c:
+        s = c["spatial"]
+        lo, hi = s["coverage"]
+        if (
+            not 0 < lo <= hi < 1
+            or type(s["max_patches"]) is not int
+            or s["max_patches"] < 1
+            or not set(s["weather"]) <= set(FAMILIES["weather"])
+            or not set(s["material"]) <= set(FAMILIES["material"])
+            or not set(s["anchor"]) <= {"climb", "descent", "curve", "stop", "anywhere"}
+            or not set(s["mechanism"]) <= {"maintenance", "shade", "seep", "shelter"}
+            or not all(v > 0 for k in ("material", "anchor", "mechanism") for v in s[k].values())
+        ):
+            raise ValueError("Invalid spatial surface settings")
     if "training_design" in c:
         if (
             Path(c["output_dir"]).resolve() == Path(c["reference"]).resolve()

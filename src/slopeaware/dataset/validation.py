@@ -6,7 +6,7 @@ import pandas as pd
 
 from .checkpoint import atomic, clean, read
 from .configuration import digest, fingerprint, load_config
-from .features import SCHEMA, model_inputs
+from .features import SPATIAL, model_inputs, schema
 from .generation import RATES, TARGETS, quality
 from .sampling import make_plan
 from .schema import CATEGORIES
@@ -233,7 +233,7 @@ def validate(folder):
     manifest = read(folder / "manifest.json")
     require(
         manifest["fingerprint"] == fingerprint(cfg)
-        and read(folder / "feature_schema.json") == SCHEMA,
+        and read(folder / "feature_schema.json") == schema(cfg),
         "Schema or configuration mismatch",
     )
     plan, _ = make_plan(cfg)
@@ -269,6 +269,14 @@ def validate(folder):
     failed = pd.read_csv(folder / "failed_scenarios.csv")
     require(failed.scenario_id.tolist() == m.index[~ok].tolist(), "Invalid failure inventory")
     x = model_inputs(data["features"])
+    if cfg.get("feature_version") == "7C":
+        s = data["features"].loc[ok, list(SPATIAL)]
+        lengths = s.filter(like="_distance_m")
+        require(
+            s.drop(columns=s.filter(like="curvature").columns).dropna().ge(0).all().all()
+            and lengths.le(m.loc[ok, "length_m"].to_numpy()[:, None] + 1e-6).all().all(),
+            "Invalid spatial surface feature",
+        )
     y = data["targets"]
     d = data["diagnostics"].loc[ok]
     require(tuple(y.columns) == TARGETS and y.loc[~ok].isna().all().all(), "Target schema mismatch")

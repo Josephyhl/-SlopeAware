@@ -1,0 +1,11 @@
+{
+  "dataset":"data/datasets/large_v1",
+  "stress":"data/datasets/spatial_stress_v1",
+  "reference":"data/datasets/medium_v2",
+  "optimization":"data/experiments/ml_optimization_v2",
+  "results":"data/experiments/ml_large_v1",
+  "artifacts":"artifacts/models/large_v1",
+  "figures":"outputs/ml_large_v1",
+  "sizes":[5000,10000,15000,21000],
+  "orderings":3
+}
