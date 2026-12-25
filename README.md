@@ -1,8 +1,19 @@
 # SlopeAware
 
-SlopeAware is a research project on winter driving in mountainous areas. It aims to help drivers compare routes by showing where steep grades and sharp turns coincide with forecast snow or freezing temperatures.
+**Terrain- and weather-aware winter route analysis.** SlopeAware is a research project on winter driving in mountainous areas. It helps compare routes by showing where steep grades, sharp curves and stops coincide with snow, ice and freezing temperatures, and how likely a given vehicle is to hit a traction, braking, cornering or hill-start limit.
 
-The project is in the planning stage. The first milestone is an elevation profile for a single route in Vermont.
+![SlopeAware route planner: a winter route near Stowe, Vermont, colored by simulated difficulty, with an elevation profile and the simulated exceedance estimate](frontend/screenshots/desktop-analysis.jpg)
+
+### Highlights
+
+- **Physics-based Monte Carlo simulator.** It covers synthetic road geometry and terrain, a weather time series, a mass- and energy-conserving road surface model (snow, ice, slush, plowing, salting), directional tire–road friction and simplified vehicle dynamics. It has been run for 20 million trials.
+- **ML surrogate, research model v1.0.** An XGBoost model trained on the 30,000-configuration `large_v1` dataset predicts a route's exceedance rate in about 2 ms instead of the simulator's 140 ms. On a held-out test split grouped by road, it scores **R² 0.981 and MAE 0.024** ([model card](docs/model_card_v1.md)).
+- **Real routes.** Geocoding with Nominatim, routing with OSRM and Folium maps, built on OpenStreetMap data.
+- **Map-first web UI.** React, TypeScript and MapLibre, with a route profile, segment details and vehicle comparison ([frontend](frontend/README.md)).
+
+**Python** · scikit-learn · XGBoost · pandas · GeoPandas · Shapely · rasterio · **TypeScript** · React · MapLibre GL · Vite
+
+> The model approximates a synthetic simulator whose parameters come from published ranges. It has not been validated against real-world driving outcomes and is not safety advice. See [Limitations](#limitations).
 
 ## The last mile
 
@@ -30,6 +41,17 @@ The first tests will cover flat roads, constant slopes, reversed routes, duplica
 Does adding road grade and curvature to weather data improve predictions of winter travel disruption?
 
 The planned evaluation will compare a weather-only baseline with a model that also uses terrain features. Both will be tested on the same roads and storms, with entire storms held out for evaluation. A prerequisite is finding independent records of disruptions with reliable locations and timestamps.
+
+## Real routes
+
+`slopeaware.maps` geocodes with Nominatim, routes with OSRM and draws the result with Folium. Routes keep OSRM's full geometry and snapped endpoints alongside an independent WGS84 geodesic length, and can be resampled (5 m by default) or converted to a local `RoadGeometry`. No elevation or road attributes are added.
+
+```sh
+python scripts/demo_real_route.py
+python scripts/demo_real_route.py --origin "lat,lon or address" --destination "lat,lon or address" --name my_route
+```
+
+The defaults use the public servers, whose usage policies allow at most one request per second with an identifying User-Agent, require local caching and forbid bulk or autocomplete use: [Nominatim](https://operations.osmfoundation.org/policies/nominatim/), [OSRM (FOSSGIS)](https://routing.openstreetmap.de/about.html). The client enforces the rate limit and caches responses in `data/raw/api_cache`; use `--nominatim-url` and `--osrm-url` for your own instances. The map basemap is OpenFreeMap's vector Positron style with the standard OpenStreetMap layer as a toggle. Map and route data © OpenStreetMap contributors, ODbL.
 
 ## Limitations
 
