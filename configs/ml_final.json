@@ -1,0 +1,12 @@
+{
+  "source":"data/experiments/ml_large_v1",
+  "results":"data/experiments/final_evaluation_v1",
+  "figures":"outputs/final_evaluation_v1",
+  "release":"artifacts/releases/v1.0",
+  "selected":"xgboost_logistic_opt_D",
+  "names":["xgboost_logistic_opt","logistic_base","xgboost_opt"],
+  "configurations":["A","C","D"],
+  "severe":0.25,
+  "rare":25,
+  "top":50
+}
