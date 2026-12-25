@@ -5,13 +5,17 @@ import numpy as np
 import pandas as pd
 
 from slopeaware.dataset.checkpoint import read
-from slopeaware.dataset.features import SCHEMA, pilot_inputs
+from slopeaware.dataset.features import SCHEMA, SPATIAL, pilot_inputs
 from slopeaware.dataset.schema import CATEGORIES, INDICATORS
 from slopeaware.dataset.splitting import check_isolation
 from slopeaware.dataset.validation import PRIMARY
 from slopeaware.risk.diagnostics import DEFAULT_FEATURES
 
-GROUPS = {k: v["group"] for k, v in SCHEMA.items()} | {k: v[0] for k, v in INDICATORS.items()}
+GROUPS = (
+    {k: v["group"] for k, v in SCHEMA.items()}
+    | {k: v[0] for k, v in INDICATORS.items()}
+    | dict.fromkeys(SPATIAL, "spatial_surface")
+)
 COLUMNS = list(pilot_inputs(pd.DataFrame(columns=list(SCHEMA))).columns)
 
 
@@ -22,15 +26,17 @@ class Sample:
     meta: pd.DataFrame
 
 
-def validate_inputs(x):
+def validate_inputs(x, extra=()):
+    columns = [*COLUMNS, *extra]
     if (
-        not isinstance(x, pd.DataFrame)
+        tuple(extra) not in ((), SPATIAL)
+        or not isinstance(x, pd.DataFrame)
         or not x.columns.is_unique
-        or set(x) != set(COLUMNS)
+        or set(x) != set(columns)
         or not set(x) <= DEFAULT_FEATURES
     ):
         raise ValueError("Missing, duplicate or prohibited feature")
-    x = x[COLUMNS].copy()
+    x = x[columns].copy()
     for name in CATEGORIES:
         if not x[name].dropna().map(lambda v: isinstance(v, str) and bool(v.strip())).all():
             raise ValueError(f"Malformed category {name}")

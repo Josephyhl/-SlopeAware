@@ -4,7 +4,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from .dataset import validate_inputs
+from .dataset import SPATIAL, validate_inputs
 
 LIMIT = (
     "Synthetic conditional simulator frequency only. "
@@ -18,7 +18,7 @@ class Predictor:
         self.version = version
 
     def predict_batch(self, features):
-        x = validate_inputs(features)
+        x = validate_inputs(features, SPATIAL if set(SPATIAL) <= set(features) else ())
         raw = self.pipeline.predict(x)
         if not np.isfinite(raw).all():
             raise ValueError("Nonfinite prediction")
