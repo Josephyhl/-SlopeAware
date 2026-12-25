@@ -1,0 +1,23 @@
+{
+  "name": "xgboost_logistic_opt_D",
+  "version": "1.0",
+  "kind": "xgboost_logistic",
+  "parameters": {
+    "n_estimators": 577,
+    "max_depth": 8,
+    "learning_rate": 0.053493879700177986,
+    "min_child_weight": 2,
+    "subsample": 0.8492518056926026,
+    "colsample_bytree": 0.9824056471687898,
+    "reg_alpha": 0.002032961209642075,
+    "reg_lambda": 0.012044602369593788,
+    "gamma": 0.00591236023277125
+  },
+  "seed": 42,
+  "target": "route_exceedance_rate",
+  "output": "Raw score clipped to [0, 1]",
+  "training_rows": "88264f9cef1ee23d8ec86e98147592c5ce6f769b0a57a4b2be60285ea7d7e341",
+  "training_values": "b8db202884163532dbe0b43f6dd24deead130cb85d661ab116aa956ad36223f6",
+  "training_seconds": 3.149579666000136,
+  "limitations": "Synthetic conditional simulator frequency only. Unsupported physical cases can be outside training support."
+}

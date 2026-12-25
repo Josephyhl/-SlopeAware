@@ -11,7 +11,7 @@ from slopeaware.dataset.sampling import make_plan
 from slopeaware.dataset.validation import PRIMARY
 
 from .artifacts import trusted_path
-from .dataset import load
+from .dataset import SPATIAL, load
 from .inference import load_model
 
 
@@ -46,11 +46,11 @@ def simulation_times(config, sample):
     return pd.DataFrame(times), cases
 
 
-def load_timings(cfg, sizes):
+def load_timings(cfg, sizes, sources=None):
     # Initial loads include lazy module imports. Compare repeated deserialization separately.
     medians = []
     for name in sizes.model:
-        path = trusted_path(cfg, name)
+        path = trusted_path((sources or {}).get(name, cfg), name)
         load_model(path)
         timings = []
         for _ in range(5):
@@ -62,10 +62,11 @@ def load_timings(cfg, sizes):
     return sizes.assign(warm_load_median_ms=medians)
 
 
-def benchmark(cfg):
+def benchmark(cfg, val=None, sources=None):
     folder = Path(cfg["results"])
     config = read(Path(cfg["dataset"]) / "config.json")
-    val = load(cfg["dataset"])["validation"]
+    if val is None:
+        val = load(cfg["dataset"])["validation"]
     n = cfg["repetitions"]
     order = val.x.sample(frac=1, random_state=cfg["seed"]).index
     # One additional scenario warms up the simulator and each end-to-end pipeline.
@@ -75,7 +76,7 @@ def benchmark(cfg):
     sizes = []
     speedups = []
     for name in cfg["models"]:
-        path = trusted_path(cfg, name)
+        path = trusted_path((sources or {}).get(name, cfg), name)
         start = perf_counter()
         predictor = load_model(path)
         elapsed = perf_counter() - start
@@ -99,8 +100,10 @@ def benchmark(cfg):
         times = []
         for row, road in cases:
             start = perf_counter()
-            raw = prepare_features(config, row, road)[0]
-            x = pilot_inputs(pd.DataFrame([raw]))
+            raw = pd.DataFrame([prepare_features(config, row, road)[0]])
+            x = pilot_inputs(raw)
+            if set(SPATIAL) <= set(val.x):
+                x = x.join(raw[list(SPATIAL)])
             bounded = predictor.predict_batch(x).prediction_clipped.iat[0]
             times.append(perf_counter() - start)
             reference = val.x.loc[[row["scenario_id"]]]
@@ -125,6 +128,6 @@ def benchmark(cfg):
             )
         print(name, speedups[-2:], flush=True)
     atomic(folder / "inference_benchmark.csv", pd.DataFrame(results))
-    atomic(folder / "model_sizes.csv", load_timings(cfg, pd.DataFrame(sizes)))
+    atomic(folder / "model_sizes.csv", load_timings(cfg, pd.DataFrame(sizes), sources))
     atomic(folder / "speedup.csv", pd.DataFrame(speedups))
     atomic(folder / "paired_timings.csv", measured)

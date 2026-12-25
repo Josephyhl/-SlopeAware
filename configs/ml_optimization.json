@@ -1,0 +1,32 @@
+{
+  "dataset":"data/datasets/medium_v2",
+  "results":"data/experiments/ml_optimization_v2",
+  "artifacts":"artifacts/models/optimized_v2",
+  "figures":"outputs/ml_optimization_v2",
+  "studies":"data/experiments/optuna_v1",
+  "primary":"xgboost_logistic","references":["logistic_base","xgboost_opt"],
+  "seed":42,"workers":4,"folds":5,"bootstrap":2000,"repetitions":30,
+  "budgets":{"xgboost":60,"lightgbm":30,"catboost":30,"xgboost_logistic":60},
+  "baseline":{
+    "lightgbm":{"n_estimators":500,"learning_rate":0.05,"num_leaves":31,"max_depth":-1,
+      "min_child_samples":20,"subsample":0.8,"subsample_freq":1,"colsample_bytree":0.8,
+      "reg_alpha":0.1,"reg_lambda":1.0},
+    "catboost":{"iterations":500,"depth":6,"learning_rate":0.05,"l2_leaf_reg":3.0,"random_strength":1.0}
+  },
+  "ranges":{
+    "xgboost":{"n_estimators":["int",150,1200],"max_depth":["int",3,10],
+      "learning_rate":["log",0.01,0.2],"min_child_weight":["int",1,30],
+      "subsample":["float",0.6,1.0],"colsample_bytree":["float",0.5,1.0],
+      "reg_alpha":["log",0.0001,10],"reg_lambda":["log",0.01,100],"gamma":["float",0,2]},
+    "xgboost_logistic":{"n_estimators":["int",150,1200],"max_depth":["int",3,10],
+      "learning_rate":["log",0.01,0.2],"min_child_weight":["int",1,30],
+      "subsample":["float",0.6,1.0],"colsample_bytree":["float",0.5,1.0],
+      "reg_alpha":["log",0.0001,10],"reg_lambda":["log",0.01,100],"gamma":["float",0,2]},
+    "lightgbm":{"n_estimators":["int",180,850],"learning_rate":["log",0.018,0.15],
+      "num_leaves":["int",12,64],"min_child_samples":["int",6,55],
+      "subsample":["float",0.65,1.0],"colsample_bytree":["float",0.55,1.0],
+      "reg_alpha":["log",0.0001,3],"reg_lambda":["log",0.01,20]},
+    "catboost":{"iterations":["int",200,750],"learning_rate":["log",0.025,0.16],
+      "depth":["int",4,7],"l2_leaf_reg":["log",0.5,12],"random_strength":["float",0,2]}
+  }
+}

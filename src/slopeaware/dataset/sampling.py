@@ -6,10 +6,13 @@ from shapely.geometry import LineString
 
 from slopeaware.friction.parameters import REGISTRY
 from slopeaware.roads.attributes import RoadAttributes, RoadInterval, SurfaceProfile
+from slopeaware.roads.features import forward_grade
 from slopeaware.roads.maintenance import MaintenanceObservation, MaintenancePolicy
 from slopeaware.simulation.geometry import ARCS, generate_geometry
 from slopeaware.simulation.roads import generate_road
 from slopeaware.simulation.weather import SCENARIOS, START, PrecipitationEvent, generate_weather
+from slopeaware.terrain.curvature import aligned_intervals, sharp_mask
+from slopeaware.terrain.features import steep_mask
 from slopeaware.weather.profile import VARIABLES
 
 from .configuration import digest
@@ -133,11 +136,15 @@ def _allocate(cfg, ids, splits):
                 )
                 for i, value in zip(indices, values, strict=True):
                     target[i] = value
-            for j, group in enumerate(("diverse", "challenge", "stress", "boundary")):
+            for j, group in enumerate(("diverse", "challenge", "stress", "boundary", "spatial")):
                 members = [i for i in indices if labels[i] == group]
-                weights = {"stress": stress, "boundary": cfg["boundary"]["material"]}.get(
-                    group, regular
-                )
+                if not members:
+                    continue
+                weights = {
+                    "stress": stress,
+                    "boundary": cfg["boundary"]["material"],
+                    "spatial": cfg.get("spatial", {}).get("material"),
+                }.get(group, regular)
                 values = strata(
                     weights, len(members), np.random.default_rng(seed(base, code, 30 + j))
                 )
@@ -171,7 +178,12 @@ def _allocate(cfg, ids, splits):
         materials = {
             k: strata(weights, labels.count(k), np.random.default_rng(seed(base, idx, 3)))
             for idx, (k, weights) in enumerate(
-                (("stress", stress), ("challenge", regular), ("diverse", regular))
+                (
+                    ("stress", stress),
+                    ("challenge", regular),
+                    ("diverse", regular),
+                    ("spatial", cfg.get("spatial", {}).get("material")),
+                )
             )
             if labels.count(k)
         }
@@ -236,9 +248,11 @@ def make_plan(cfg):
             allowed = set(w["weather"])
             if group == "boundary":
                 allowed &= set(COLD)
+            if group == "spatial":
+                allowed &= set(cfg["spatial"]["weather"])
             if group != "stress":
                 allowed.discard("partially_unknown_weather")
-                if group == "challenge" or material != "asphalt":
+                if group == "challenge" or (material != "asphalt" and group != "spatial"):
                     allowed &= set(COLD)
             family = choose(w["weather"], wrng, allowed)
             if group == "stress" and j == 0 and "partially_unknown_weather" in allowed:
@@ -277,6 +291,11 @@ def make_plan(cfg):
                 speed = int(speed_plan[j])
                 maintenance = "scheduled"
                 inputs = {key: float(values[j]) for key, values in samples.items()}
+            if group == "spatial":
+                inputs = patches(cfg, seed(base, i, 8, j), roads[rid], fields["length_m"])
+                if inputs["patch_mechanism"] == "maintenance":
+                    options = set(w["maintenance"]) - {"unknown", maintenance}
+                    inputs["patch_maintenance"] = choose(w["maintenance"], arng, options)
             sid = f"{rid}-s{j:03d}"
             rows.append(
                 dict(
@@ -310,6 +329,57 @@ def make_plan(cfg):
                 )
             )
     return rows, roads
+
+
+def patches(cfg, patch_seed, road, length):
+    """Place 1-3 surface patches, anchored on a terrain feature, as scenario inputs."""
+    s = cfg["spatial"]
+    rng = np.random.default_rng(patch_seed)
+    geometry, profile, stops = road
+    d, k, g = aligned_intervals(geometry, profile, [0, length])
+    mid = (d[:-1] + d[1:]) / 2
+    steep = steep_mask(g, 8)
+    sites = dict(
+        climb=mid[steep & (g > 0)],
+        descent=mid[steep & (g < 0)],
+        curve=mid[sharp_mask(k, 50)],
+        stop=np.array([x for x in stops if forward_grade(profile, x) >= 8]),
+        anywhere=np.array([rng.uniform(0, length)]),
+    )
+    anchor = choose(s["anchor"], rng, {key for key, v in sites.items() if len(v)})
+    coverage = rng.uniform(*s["coverage"])
+    count = int(rng.integers(1, s["max_patches"] + 1))
+    sizes = np.maximum(coverage * length * rng.dirichlet(np.ones(count)), 1)
+    centers = [rng.choice(sites[anchor]), *rng.uniform(0, length, count - 1)]
+    spans = sorted(
+        (min(max(c - w / 2, 0), length - w), min(max(c - w / 2, 0), length - w) + w)
+        for c, w in zip(centers, sizes, strict=True)
+    )
+    merged = [list(spans[0])]
+    for a, b in spans[1:]:
+        if a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    merged = [[round(a, 3), round(b, 3)] for a, b in merged]
+    mechanism = choose(s["mechanism"], rng)
+    return dict(
+        surface_patches=json.dumps(merged),
+        patch_anchor=anchor,
+        patch_coverage=round(sum(b - a for a, b in merged) / length, 6),
+        patch_mechanism=mechanism,
+        patch_shade=round(float(rng.uniform(0.05, 0.3)), 4),
+        patch_water_mm=round(float(rng.uniform(0.5, 3)), 4),
+    )
+
+
+def spans(row):
+    value = row.get("surface_patches")
+    return json.loads(value) if isinstance(value, str) else []
+
+
+def in_patch(row, a, b):
+    return any(lo <= (a + b) / 2 < hi for lo, hi in spans(row))
 
 
 def weather_history(row, cfg):
@@ -365,29 +435,44 @@ def surface_profile(row, stops, weather, events):
     hours = (end - start).total_seconds() / 3600
     a = events[0].start_hour if events else hours - 8
     b = events[-1].start_hour + events[-1].duration_hours if events else hours - 2
-    timing = row["maintenance"]
-    actions = {
-        "before": [a - 1],
-        "during": [(a + b) / 2],
-        "after": [b + 0.5],
-        "multiple": [a - 1, (a + b) / 2, b + 0.5],
-        "none": [],
-        "unknown": [],
-    }.get(timing)
-    if timing == "scheduled":
-        actions = [hours - row["plow_age_h"]]
+    route_timing = row["maintenance"]
+
+    def plan(timing):
+        if timing == "scheduled":
+            return [hours - row["plow_age_h"]]
+        return {
+            "before": [a - 1],
+            "during": [(a + b) / 2],
+            "after": [b + 0.5],
+            "multiple": [a - 1, (a + b) / 2, b + 0.5],
+            "none": [],
+            "unknown": [],
+        }.get(timing)
+
     rng = np.random.default_rng(row["maintenance_seed"])
     salt, sand = rng.random(2) < [0.25, 0.2]
     sections = []
     trace = []
     parts = row["material"].split("_") if row["material"] in APPROACH else [row["material"]]
+    pieces = []
     for i, material in enumerate(parts):
+        lo = row["transition_m"] if i else 0
+        hi = row["length_m"] if i == len(parts) - 1 else row["transition_m"]
+        edges = {lo, hi}
+        for x, y in spans(row):
+            edges |= {e for e in (x, y) if lo < e < hi}
+        edges = sorted(edges)
+        pieces += [(i, material, p, q) for p, q in zip(edges, edges[1:]) if q - p > 1e-6]
+    for i, material, start_m, end_m in pieces:
+        timing = route_timing
+        if row.get("patch_mechanism") == "maintenance" and in_patch(row, start_m, end_m):
+            timing = row["patch_maintenance"]
         private = i > 0 or material == "dirt"
         owner = "private" if private else "municipal"
         policy = MaintenancePolicy(
             not private or timing != "none", owner, "on_request" if private else "regular"
         )
-        times = [] if i and timing != "unknown" else actions
+        times = [] if i and timing != "unknown" else plan(timing)
         history = []
         for hour in times:
             when = start + pd.Timedelta(hours=hour)
@@ -420,8 +505,8 @@ def surface_profile(row, stops, weather, events):
         trace.append([x.observation_time.isoformat() for x in history])
         sections.append(
             RoadInterval(
-                row["transition_m"] if i else 0,
-                row["length_m"] if i == len(parts) - 1 else row["transition_m"],
+                start_m,
+                end_m,
                 material,
                 RoadAttributes(
                     "driveway" if private else "residential",

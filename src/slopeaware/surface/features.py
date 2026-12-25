@@ -55,6 +55,8 @@ def surface_state_features(
         "slush": flag("has_mixed_water_and_snow")[ids],
         "unknown_surface_state": unknown[ids],
         "steep_snow": steep & snowy,
+        "steep_uphill_snow": steep & snowy & (g > 0),
+        "steep_downhill_snow": steep & snowy & (g < 0),
         "steep_ice": steep & icy,
         "steep_uphill_ice": steep & icy & (g > 0),
         "steep_downhill_ice": steep & icy & (g < 0),
@@ -99,6 +101,9 @@ def surface_state_features(
             label = "icy" if key == "ice" else "snow"
             result[f"max_continuous_{label}_distance_m"] = longest_run(d[a : b + 1], chosen)
             result[f"max_grade_on_{key}_pct"] = abs(g[sl][chosen]).max() if chosen.any() else np.nan
+            result[f"max_curvature_on_{key}_per_m"] = (
+                abs(k[sl][chosen]).max() if chosen.any() else np.nan
+            )
         for key, mask in (
             ("icy", ice[at]),
             ("snow_covered", snow[at]),

@@ -10,7 +10,7 @@ from xgboost import XGBRegressor
 
 from slopeaware.dataset.schema import CATEGORIES
 
-from .dataset import COLUMNS
+from .dataset import COLUMNS, SPATIAL
 
 TYPES = dict(
     dummy_regressor=DummyRegressor,
@@ -23,7 +23,7 @@ TYPES = dict(
 
 
 def selection(x):
-    if list(x) != COLUMNS:
+    if list(x) not in (COLUMNS, [*COLUMNS, *SPATIAL]):
         raise ValueError("Unapproved feature matrix")
     dropped = {}
     for k in x:
@@ -35,7 +35,7 @@ def selection(x):
 
 
 def build(cfg, name, columns):
-    if not set(columns) <= set(COLUMNS):
+    if not set(columns) <= {*COLUMNS, *SPATIAL}:
         raise ValueError("Prohibited feature")
     params = cfg["models"][name].copy()
     if name in ("random_forest", "xgboost", "mlp"):

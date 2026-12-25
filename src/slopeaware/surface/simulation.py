@@ -192,10 +192,12 @@ def simulate_route(
     materials: Mapping[SurfaceMaterial, SurfaceParameters] | None = None,
     events: Mapping[float, Iterable[MaintenanceEvent]] | None = None,
     warmup_hours: float = 0,
+    local_weather: Mapping[float, WeatherProfile] | None = None,
 ) -> dict[float, list[Step]]:
     """Key histories by interval start. Missing initial data remains unknown.
 
     A material override is an explicit scenario. Unknown material requires an override.
+    Local weather replaces the route forcing for a section, such as sheltered precipitation.
     """
     histories = {}
     for section in surface.intervals:
@@ -209,6 +211,10 @@ def simulate_route(
         actions = observed_events(weather, analysis_time, (*section.history, section.observation))
         actions.extend((events or {}).get(key, ()))
         histories[key] = simulate(
-            weather, analysis_time, state, events=actions, warmup_hours=warmup_hours
+            (local_weather or {}).get(key, weather),
+            analysis_time,
+            state,
+            events=actions,
+            warmup_hours=warmup_hours,
         )
     return histories

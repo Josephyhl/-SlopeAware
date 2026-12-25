@@ -8,13 +8,19 @@ from slopeaware.roads.maintenance import MaintenanceObservation
 from slopeaware.surface.features import surface_state_features
 from slopeaware.weather.features import maintenance_features, weather_features
 
-from .schema import CATEGORIES, feature_schema
+from .schema import CATEGORIES, SPATIAL_SURFACE, feature_schema
 
 SCHEMA = feature_schema()
+FULL_SCHEMA = feature_schema(spatial=True)
+SPATIAL = tuple(SPATIAL_SURFACE)
+
+
+def schema(cfg):
+    return FULL_SCHEMA if cfg.get("feature_version") == "7C" else SCHEMA
 
 
 def model_inputs(frame):
-    x = frame.drop(columns=["scenario_id"], errors="ignore")
+    x = frame.drop(columns=["scenario_id", *SPATIAL], errors="ignore")
     if not x.columns.is_unique or set(x) != set(SCHEMA) or not set(x) <= DEFAULT_FEATURES:
         raise ValueError("Unregistered, duplicate or missing feature")
     return x
@@ -51,13 +57,14 @@ def extract(row, road, surface, weather, end, states):
         ("water_mm", "surface_water_mm"),
     ):
         features["estimated_" + key] = est["avg_" + name]
+    features.update({k: est[k] for k in SPATIAL})
     for key in ("dry", "wet", "snow_covered", "icy", "slush", "unknown_surface_state"):
         features["estimated_" + key + "_ratio"] = est[key + "_distance_m"] / surface.road_length_m
     features.update({key: row[key] for key in (*CATEGORIES, "speed_kmh")})
     # Preset specifications are simulator inputs unless independently reported.
     for key in ("vehicle_mass_kg", "ground_clearance_mm"):
         features[key] = row.get("reported_" + key, np.nan)
-    return deployment_features({k: features[k] for k in SCHEMA}, SCHEMA)
+    return deployment_features({k: features[k] for k in FULL_SCHEMA})
 
 
 UNAVAILABLE = ("ground_clearance_mm", "vehicle_mass_kg")

@@ -13,7 +13,7 @@ import pandas as pd
 
 from .checkpoint import atomic, clean, now, progress, read, recover, save_batch
 from .configuration import FEATURE_VERSION, digest, fingerprint, target_version, validate_config
-from .features import SCHEMA
+from .features import schema
 from .generation import TARGETS, peak_mib, worker
 from .sampling import make_plan
 
@@ -46,7 +46,8 @@ def execute(cfg, rows, roads, executor):
     return [row for chunk in chunks for row in chunk]
 
 
-def assemble(folder, plan, results):
+def assemble(folder, plan, results, cfg):
+    columns = list(schema(cfg))
     ordered = [results[r["scenario_id"]] for r in plan]
     for name in ("metadata", "features", "targets", "diagnostics"):
         rows = []
@@ -60,9 +61,15 @@ def assemble(folder, plan, results):
                     frame[column] = None
         if name in ("features", "targets"):
             frame = frame.reindex(
-                columns=["scenario_id", *(SCHEMA if name == "features" else TARGETS)]
+                columns=["scenario_id", *(columns if name == "features" else TARGETS)]
             )
         atomic(folder / f"{name}.csv", frame)
+        if name == "targets" and cfg.get("feature_version") == "7C":
+            # Split labels so model code never needs to open the reserved test responses.
+            for split in ("train", "validation", "test"):
+                rows = [r["split"] == split for r in plan]
+                if any(rows):
+                    atomic(folder / f"labels_{split}.csv", frame[rows])
     failed = [
         dict(scenario_id=r["scenario_id"], error=r["diagnostics"]["error"])
         for r in ordered
@@ -123,7 +130,7 @@ def generate(cfg, *, resume=False, retry=False, measure=False, limit_batches=Non
             manifest["fingerprint"] != key
             or fingerprint(read(folder / "config.json")) != key
             or manifest["plan_hash"] != digest(plan)
-            or read(folder / "feature_schema.json") != SCHEMA
+            or read(folder / "feature_schema.json") != schema(cfg)
             or (folder / "scenario_manifest.csv").read_text() != frame.to_csv(index=False)
             or (folder / "splits.csv").read_text() != splits.to_csv(index=False)
         ):
@@ -135,7 +142,7 @@ def generate(cfg, *, resume=False, retry=False, measure=False, limit_batches=Non
             created=now(),
             fingerprint=key,
             base_seed=cfg["seed"],
-            feature_version=FEATURE_VERSION,
+            feature_version=cfg.get("feature_version", FEATURE_VERSION),
             target_version=version_id,
             simulation_version=version_id,
             python=platform.python_version(),
@@ -157,7 +164,7 @@ def generate(cfg, *, resume=False, retry=False, measure=False, limit_batches=Non
             configuration=cfg,
         )
         atomic(folder / "config.json", cfg)
-        atomic(folder / "feature_schema.json", SCHEMA)
+        atomic(folder / "feature_schema.json", schema(cfg))
         atomic(folder / "scenario_manifest.csv", frame)
         atomic(folder / "splits.csv", splits)
         atomic(store, manifest)
@@ -195,7 +202,7 @@ def generate(cfg, *, resume=False, retry=False, measure=False, limit_batches=Non
             )
             if limit_batches and i // batch + 1 >= limit_batches:
                 return None
-    assemble(folder, plan, results)
+    assemble(folder, plan, results, cfg)
     from .validation import validate
 
     report = validate(folder)

@@ -111,6 +111,28 @@ GROUPS = {
         "vehicle_mass_kg": "Reported mass if independently available",
     },
 }
+SPATIAL_SURFACE = {
+    **{
+        f"{zone}_{key}_distance_m": f"Exact intersection length of {zone.replace('_', ' ')} "
+        f"intervals with estimated {label}"
+        for key, label in (("ice", "ice"), ("snow", "fresh or packed snow"))
+        for zone in ("steep", "steep_uphill", "steep_downhill", "sharp", "steep_curve")
+    },
+    **{
+        f"max_grade_on_{key}_pct": f"Largest absolute grade under estimated {key}"
+        for key in ("ice", "snow")
+    },
+    **{
+        f"max_curvature_on_{key}_per_m": f"Largest absolute curvature under estimated {key}"
+        for key in ("ice", "snow")
+    },
+    "max_continuous_icy_distance_m": "Longest connected estimated icy length",
+    "max_continuous_snow_distance_m": "Longest connected estimated snow-covered length",
+    "icy_stop_count": "Stops on estimated ice",
+    "steep_uphill_icy_stop_count": "Stops on estimated ice with forward grade at least 8%",
+    "snow_covered_stop_count": "Stops on estimated snow",
+    "steep_uphill_snow_stop_count": "Stops on estimated snow with forward grade at least 8%",
+}
 DERIVED = tuple(name for group, fields in GROUPS.items() if group != "vehicle" for name in fields)
 UNITS = {
     "_per_m": "1/m",
@@ -128,9 +150,10 @@ UNITS = {
 }
 
 
-def feature_schema():
+def feature_schema(spatial=False):
     result = {}
-    for group, fields in GROUPS.items():
+    groups = GROUPS | ({"spatial_surface": SPATIAL_SURFACE} if spatial else {})
+    for group, fields in groups.items():
         for key, definition in fields.items():
             unit = next((u for suffix, u in UNITS.items() if key.endswith(suffix)), "1")
             if "hours" in key:

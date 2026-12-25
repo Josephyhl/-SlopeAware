@@ -1,0 +1,25 @@
+{
+  "created": "2026-12-25T18:11:19.546020+00:00",
+  "version": "1.0",
+  "model": "xgboost_logistic_opt_D",
+  "source": {
+    "path": "artifacts/models/large_v1/xgboost_logistic_opt_D.joblib",
+    "sha256": "dfc9db23a32df72dc74af4d9e6834b2be550c60b79c2123167cd37ca3df36952"
+  },
+  "python": "3.12.16",
+  "platform": "macOS-27.3-arm64-arm-64bit",
+  "commit": "e97805886b6058fe5c6d2d5aad4cf18cd81b4519",
+  "dirty": true,
+  "seeds": {
+    "dataset": 2029,
+    "stress": 2030,
+    "model": 42,
+    "bootstrap": 42
+  },
+  "reproduce": [
+    "python scripts/generate_dataset.py --config configs/dataset_large_v1.json",
+    "python scripts/run_large_experiment.py",
+    "python scripts/run_final_evaluation.py"
+  ],
+  "test_set": "Evaluated once in Phase 8A. Do not use for model selection, tuning or early stopping."
+}

@@ -1,0 +1,7 @@
+{
+  "surface_features":"data/datasets/medium_v2_surface_v1",
+  "optimization":"data/experiments/ml_optimization_v2",
+  "results":"data/experiments/ml_surface_v1",
+  "artifacts":"artifacts/models/surface_v1",
+  "figures":"outputs/ml_surface_v1"
+}

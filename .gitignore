@@ -248,3 +248,4 @@ credentials.json
 /data/datasets/
 /data/experiments/
 /artifacts/models/
+/artifacts/releases/**/*.joblib
