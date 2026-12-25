@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #2563eb;
+  --color-primary-dark: #1d4ed8;
+  --color-navy: #123b68;
+  --color-ice: #e8f3ff;
+  --color-canvas: #f5f9fd;
+  --color-sev-low: #0d9488;
+  --color-sev-moderate: #f59e0b;
+  --color-sev-high: #dc2626;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --shadow-float: 0 1px 2px rgb(18 59 104 / 0.06), 0 8px 24px rgb(18 59 104 / 0.1);
+  --shadow-panel: 0 1px 3px rgb(18 59 104 / 0.06), 0 16px 40px rgb(18 59 104 / 0.12);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-canvas);
+  color: var(--color-navy);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.marker-start {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 5px solid var(--color-primary);
+  box-shadow: 0 1px 4px rgb(18 59 104 / 0.35);
+}
+
+.marker-end {
+  width: 26px;
+  height: 34px;
+  background: no-repeat center/contain
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cpath d='M13 33C13 33 25 20.5 25 12.5A12 12 0 0 0 1 12.5C1 20.5 13 33 13 33Z' fill='%23123B68' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='13' cy='12.5' r='4.5' fill='%23fff'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 2px 3px rgb(18 59 104 / 0.3));
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 11px;
+}
+
+.maplibregl-ctrl-bottom-right {
+  bottom: var(--attrib-bottom, 0);
+  transition: bottom 200ms;
+}
+
+/* On phones the bottom sheet covers the bottom corners, so attribution sits under the logo. */
+@media (max-width: 767px) {
+  .maplibregl-ctrl-bottom-right {
+    top: 64px;
+    bottom: auto;
+    right: auto;
+    left: 4px;
+    max-width: calc(100vw - 84px);
+  }
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(18 59 104 / 0.2) transparent;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
+  }
+}
